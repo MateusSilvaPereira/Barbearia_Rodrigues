@@ -1,0 +1,38 @@
+name: barbearia-rodrigues
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: barbearia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-barbearia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-barbearia}
+      POSTGRES_DB: ${POSTGRES_DB:-barbearia_rodrigues}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - barbearia_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-barbearia} -d ${POSTGRES_DB:-barbearia_rodrigues}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: barbearia-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    volumes:
+      - barbearia_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  barbearia_postgres_data:
+  barbearia_redis_data:

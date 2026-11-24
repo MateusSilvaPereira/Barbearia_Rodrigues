@@ -1,0 +1,1116 @@
+// Barbearia Rodrigues — Data Contract (Prisma Schema)
+// Modelagem completa descrita em docs/DATABASE.md
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Autenticação, usuários e permissões (RBAC)
+// ──────────────────────────────────────────────────────────────────────────
+
+model User {
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  phone           String?
+  passwordHash    String
+  active          Boolean   @default(true)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  roles              UserRole[]
+  barber              Barber?
+  customer            Customer?
+  sessions            Session[]
+  auditLogs           AuditLog[]
+  createdAppointments Appointment[]        @relation("AppointmentCreatedBy")
+  cancelledAppointments Appointment[]      @relation("AppointmentCancelledBy")
+  statusChanges       AppointmentStatusHistory[]
+  attachments         Attachment[]
+  stockMovements      StockMovement[]
+  expensesCreated     Expense[]
+  purchaseOrders      PurchaseOrder[]
+  cashRegistersOpened CashRegister[]       @relation("CashRegisterOpenedBy")
+  cashRegistersClosed CashRegister[]       @relation("CashRegisterClosedBy")
+  cashMovements       CashMovement[]
+  commissionPayments  CommissionPayment[]
+  soldSales           Sale[]
+  reviewResponses     Review[]
+
+  @@index([email])
+}
+
+model Role {
+  id          String @id @default(uuid())
+  code        String @unique // ADMIN, MANAGER, RECEPTIONIST, BARBER, FINANCE, STOCKIST, CUSTOMER
+  name        String
+  description String?
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String @id @default(uuid())
+  code        String @unique // ex.: appointments.manage, financial.view
+  description String?
+
+  roles RolePermission[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  userAgent    String?
+  ipAddress    String?
+  createdAt    DateTime  @default(now())
+  lastActiveAt DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  beforeData Json?
+  afterData  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Clientes (CRM)
+// ──────────────────────────────────────────────────────────────────────────
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Customer {
+  id               String         @id @default(uuid())
+  userId           String?        @unique
+  name             String
+  phone            String         @unique
+  email            String?
+  birthDate        DateTime?
+  notes            String?
+  preferences      String?
+  favoriteBarberId String?
+  status           CustomerStatus @default(ACTIVE)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  favoriteBarber Barber?  @relation(fields: [favoriteBarberId], references: [id], onDelete: SetNull)
+
+  appointments           Appointment[]
+  waitlistEntries        WaitlistEntry[]
+  attendanceRecords      AttendanceRecord[]
+  sales                  Sale[]
+  loyaltyAccount         LoyaltyAccount?
+  packageBalances        CustomerPackageBalance[]
+  reviews                Review[]
+  notifications          Notification[]
+
+  @@index([phone])
+  @@index([name])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Barbeiros
+// ──────────────────────────────────────────────────────────────────────────
+
+enum BarberStatus {
+  ACTIVE
+  INACTIVE
+  VACATION
+}
+
+model Barber {
+  id                       String       @id @default(uuid())
+  userId                   String       @unique
+  name                     String
+  photoUrl                 String?
+  phone                    String?
+  email                    String?
+  bio                      String?
+  specialties              String[]
+  hiredAt                  DateTime?
+  status                   BarberStatus @default(ACTIVE)
+  commissionDefaultPercent Decimal?     @db.Decimal(5, 2)
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  deletedAt                DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  schedules           BarberSchedule[]
+  timeOff             BarberTimeOff[]
+  services            BarberService[]
+  favoriteOfCustomers Customer[]
+  appointments        Appointment[]
+  waitlistEntries     WaitlistEntry[]
+  attendanceRecords   AttendanceRecord[]
+  attendanceItems     AttendanceItem[]
+  saleItems           SaleItem[]
+  sales               Sale[]
+  commissionRules     CommissionRule[]
+  commissions         Commission[]
+  commissionPayments  CommissionPayment[]
+  reviews             Review[]
+
+  @@index([status])
+}
+
+model BarberSchedule {
+  id         String  @id @default(uuid())
+  barberId   String
+  weekday    Int // 0 = domingo ... 6 = sábado
+  startTime  String // "09:00"
+  endTime    String // "19:00"
+  breakStart String?
+  breakEnd   String?
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@unique([barberId, weekday])
+}
+
+enum TimeOffType {
+  VACATION
+  DAY_OFF
+  BLOCK
+}
+
+model BarberTimeOff {
+  id        String      @id @default(uuid())
+  barberId  String
+  startAt   DateTime
+  endAt     DateTime
+  type      TimeOffType
+  reason    String?
+  createdAt DateTime    @default(now())
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@index([barberId, startAt, endAt])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Serviços
+// ──────────────────────────────────────────────────────────────────────────
+
+model ServiceCategory {
+  id       String  @id @default(uuid())
+  name     String
+  position Int     @default(0)
+
+  services Service[]
+}
+
+model Service {
+  id              String   @id @default(uuid())
+  categoryId      String?
+  name            String
+  description     String?
+  imageUrl        String?
+  price           Decimal  @db.Decimal(10, 2)
+  durationMinutes Int
+  bufferMinutes   Int      @default(0)
+  active          Boolean  @default(true)
+  onlineBooking   Boolean  @default(true)
+  commissionPercent Decimal? @db.Decimal(5, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  category ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  barbers           BarberService[]
+  appointmentItems  AppointmentItem[]
+  attendanceItems   AttendanceItem[]
+  saleItems         SaleItem[]
+  waitlistEntries   WaitlistEntry[]
+  commissionRules   CommissionRule[]
+  packageItems      PackageItem[]
+
+  @@index([active])
+}
+
+model BarberService {
+  barberId  String
+  serviceId String
+
+  barber  Barber  @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([barberId, serviceId])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Agendamentos e fila de espera
+// ──────────────────────────────────────────────────────────────────────────
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  AWAITING_CUSTOMER
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  ONLINE
+  ADMIN
+  WAITLIST
+}
+
+model Appointment {
+  id                  String            @id @default(uuid())
+  customerId          String
+  barberId            String
+  createdByUserId     String?
+  source              AppointmentSource @default(ONLINE)
+  startAt             DateTime
+  endAt               DateTime
+  status              AppointmentStatus @default(REQUESTED)
+  notes               String?
+  cancelReason         String?
+  cancelledAt          DateTime?
+  cancelledByUserId    String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  barber         Barber   @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  createdBy      User?    @relation("AppointmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  cancelledBy    User?    @relation("AppointmentCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+
+  items           AppointmentItem[]
+  statusHistory   AppointmentStatusHistory[]
+  attendanceRecord AttendanceRecord?
+  review          Review?
+
+  @@index([barberId, startAt, endAt])
+  @@index([customerId])
+  @@index([status])
+}
+
+model AppointmentItem {
+  id                 String  @id @default(uuid())
+  appointmentId      String
+  serviceId          String
+  priceAtBooking     Decimal @db.Decimal(10, 2)
+  durationAtBooking  Int
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+}
+
+model AppointmentStatusHistory {
+  id              String            @id @default(uuid())
+  appointmentId   String
+  fromStatus      AppointmentStatus?
+  toStatus        AppointmentStatus
+  changedByUserId String?
+  reason          String?
+  createdAt       DateTime          @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+}
+
+enum WaitlistStatus {
+  WAITING
+  IN_SERVICE
+  COMPLETED
+  REMOVED
+}
+
+model WaitlistEntry {
+  id                   String         @id @default(uuid())
+  customerId           String?
+  customerNameFallback String?
+  phoneFallback        String?
+  serviceId            String?
+  barberId             String?
+  status               WaitlistStatus @default(WAITING)
+  arrivedAt            DateTime       @default(now())
+  startedAt            DateTime?
+  completedAt          DateTime?
+  estimatedWaitMinutes Int?
+  createdAt            DateTime       @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  service  Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  barber   Barber?   @relation(fields: [barberId], references: [id], onDelete: SetNull)
+
+  attendanceRecord AttendanceRecord?
+
+  @@index([status, arrivedAt])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Atendimentos (comandas) e vendas / PDV
+// ──────────────────────────────────────────────────────────────────────────
+
+enum AttendanceStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model AttendanceRecord {
+  id              String           @id @default(uuid())
+  appointmentId   String?          @unique
+  waitlistEntryId String?          @unique
+  customerId      String
+  barberId        String
+  status          AttendanceStatus @default(IN_PROGRESS)
+  startedAt       DateTime         @default(now())
+  finishedAt      DateTime?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  appointment   Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  waitlistEntry WaitlistEntry? @relation(fields: [waitlistEntryId], references: [id], onDelete: SetNull)
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  barber        Barber         @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  items AttendanceItem[]
+  sale  Sale?
+
+  @@index([status])
+}
+
+enum AttendanceItemType {
+  SERVICE
+  PRODUCT
+}
+
+model AttendanceItem {
+  id                 String             @id @default(uuid())
+  attendanceRecordId String
+  type               AttendanceItemType
+  serviceId          String?
+  productId          String?
+  barberId           String
+  quantity           Decimal            @db.Decimal(10, 3) @default(1)
+  unitPrice          Decimal            @db.Decimal(10, 2)
+  discount           Decimal            @db.Decimal(10, 2) @default(0)
+  totalPrice          Decimal           @db.Decimal(10, 2)
+  cancelledAt        DateTime?
+  cancelReason       String?
+  createdAt          DateTime           @default(now())
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  service          Service?         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  product          Product?         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  barber           Barber           @relation(fields: [barberId], references: [id], onDelete: Restrict)
+
+  commission Commission?
+}
+
+enum SaleStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+model Sale {
+  id                 String     @id @default(uuid())
+  attendanceRecordId String?    @unique
+  customerId         String?
+  barberId           String?
+  cashRegisterId     String?
+  soldByUserId       String
+  subtotal           Decimal    @db.Decimal(10, 2)
+  discount           Decimal    @db.Decimal(10, 2) @default(0)
+  tip                Decimal    @db.Decimal(10, 2) @default(0)
+  total              Decimal    @db.Decimal(10, 2)
+  status             SaleStatus @default(OPEN)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  attendanceRecord AttendanceRecord? @relation(fields: [attendanceRecordId], references: [id], onDelete: SetNull)
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  barber           Barber?           @relation(fields: [barberId], references: [id], onDelete: SetNull)
+  cashRegister     CashRegister?     @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
+  soldBy           User              @relation(fields: [soldByUserId], references: [id], onDelete: Restrict)
+
+  items              SaleItem[]
+  payments           Payment[]
+  cashMovements      CashMovement[]
+  loyaltyTransactions LoyaltyTransaction[]
+  packageBalances     CustomerPackageBalance[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum SaleItemType {
+  SERVICE
+  PRODUCT
+  PACKAGE
+}
+
+model SaleItem {
+  id          String       @id @default(uuid())
+  saleId      String
+  type        SaleItemType
+  serviceId   String?
+  productId   String?
+  packageId   String?
+  barberId    String?
+  quantity    Decimal      @db.Decimal(10, 3) @default(1)
+  unitPrice   Decimal      @db.Decimal(10, 2)
+  discount    Decimal      @db.Decimal(10, 2) @default(0)
+  totalPrice  Decimal      @db.Decimal(10, 2)
+
+  sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+  package Package? @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  barber  Barber?  @relation(fields: [barberId], references: [id], onDelete: SetNull)
+
+  commission Commission?
+}
+
+model PaymentMethod {
+  id       String  @id @default(uuid())
+  name     String
+  type     String // CASH, PIX, DEBIT_CARD, CREDIT_CARD, OTHER
+  active   Boolean @default(true)
+  position Int     @default(0)
+
+  payments      Payment[]
+  expenses      Expense[]
+  cashMovements CashMovement[]
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  saleId          String
+  paymentMethodId String
+  amount          Decimal       @db.Decimal(10, 2)
+  installments    Int           @default(1)
+  status          PaymentStatus @default(PAID)
+  paidAt          DateTime?     @default(now())
+  gatewayReference String?
+  createdAt       DateTime      @default(now())
+
+  sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paymentMethod PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Produtos e estoque
+// ──────────────────────────────────────────────────────────────────────────
+
+model ProductCategory {
+  id   String @id @default(uuid())
+  name String
+
+  products Product[]
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  name         String
+  internalCode String?  @unique
+  barcode      String?  @unique
+  categoryId   String?
+  description  String?
+  imageUrl     String?
+  supplierId   String?
+  costPrice    Decimal  @db.Decimal(10, 2)
+  salePrice    Decimal  @db.Decimal(10, 2)
+  currentStock Decimal  @db.Decimal(10, 3) @default(0)
+  minStock     Decimal  @db.Decimal(10, 3) @default(0)
+  unit         String   @default("un")
+  location     String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+
+  category ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplier Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  stockMovements      StockMovement[]
+  attendanceItems     AttendanceItem[]
+  saleItems           SaleItem[]
+  purchaseOrderItems  PurchaseOrderItem[]
+  commissionRules     CommissionRule[]
+
+  @@index([active])
+  @@index([name])
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  SALE
+  INTERNAL_USE
+  LOSS
+  DAMAGE
+  RETURN
+  ADJUSTMENT
+}
+
+model StockMovement {
+  id          String            @id @default(uuid())
+  productId   String
+  type        StockMovementType
+  quantity    Decimal           @db.Decimal(10, 3)
+  reason      String?
+  documentRef String?
+  userId      String?
+  createdAt   DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+}
+
+model Supplier {
+  id          String   @id @default(uuid())
+  name        String
+  document    String?
+  phone       String?
+  email       String?
+  address     String?
+  contactName String?
+  notes       String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  products       Product[]
+  purchaseOrders PurchaseOrder[]
+  expenses       Expense[]
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id              String              @id @default(uuid())
+  supplierId      String
+  status          PurchaseOrderStatus @default(DRAFT)
+  orderedAt       DateTime?
+  receivedAt      DateTime?
+  discount        Decimal             @db.Decimal(10, 2) @default(0)
+  freight         Decimal             @db.Decimal(10, 2) @default(0)
+  totalCost       Decimal             @db.Decimal(10, 2) @default(0)
+  createdByUserId String
+  notes           String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  supplier  Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  createdBy User     @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  items PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id                String  @id @default(uuid())
+  purchaseOrderId   String
+  productId         String
+  quantity          Decimal @db.Decimal(10, 3)
+  unitCost          Decimal @db.Decimal(10, 2)
+  receivedQuantity  Decimal @db.Decimal(10, 3) @default(0)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Financeiro: despesas, caixa
+// ──────────────────────────────────────────────────────────────────────────
+
+model ExpenseCategory {
+  id   String @id @default(uuid())
+  name String
+
+  expenses Expense[]
+}
+
+enum ExpenseStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum ExpenseRecurrence {
+  NONE
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+model Expense {
+  id              String            @id @default(uuid())
+  categoryId      String?
+  description     String
+  amount          Decimal           @db.Decimal(10, 2)
+  competenceDate  DateTime
+  dueDate         DateTime
+  paidAt          DateTime?
+  paymentMethodId String?
+  supplierId      String?
+  status          ExpenseStatus     @default(PENDING)
+  recurrence      ExpenseRecurrence @default(NONE)
+  attachmentId    String?
+  notes           String?
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  category      ExpenseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  paymentMethod PaymentMethod?   @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  supplier      Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  attachment    Attachment?      @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  createdBy     User             @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  cashMovements CashMovement[]
+
+  @@index([status])
+  @@index([dueDate])
+}
+
+enum CashRegisterStatus {
+  OPEN
+  CLOSED
+}
+
+model CashRegister {
+  id              String              @id @default(uuid())
+  openedByUserId  String
+  openedAt        DateTime            @default(now())
+  openingBalance  Decimal             @db.Decimal(10, 2)
+  closedByUserId  String?
+  closedAt        DateTime?
+  status          CashRegisterStatus  @default(OPEN)
+  expectedCash    Decimal?            @db.Decimal(10, 2)
+  countedCash     Decimal?            @db.Decimal(10, 2)
+  difference      Decimal?            @db.Decimal(10, 2)
+  notes           String?
+
+  openedBy User  @relation("CashRegisterOpenedBy", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  closedBy User? @relation("CashRegisterClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
+
+  sales      Sale[]
+  movements  CashMovement[]
+
+  @@index([status])
+}
+
+enum CashMovementType {
+  SALE
+  EXPENSE
+  WITHDRAWAL
+  SUPPLY
+  ADJUSTMENT
+  OPENING
+}
+
+model CashMovement {
+  id              String           @id @default(uuid())
+  cashRegisterId  String
+  type            CashMovementType
+  amount          Decimal          @db.Decimal(10, 2)
+  description     String?
+  paymentMethodId String?
+  saleId          String?
+  expenseId       String?
+  userId          String
+  createdAt       DateTime         @default(now())
+
+  cashRegister  CashRegister   @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+  paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  sale          Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  expense       Expense?       @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([cashRegisterId])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Comissões
+// ──────────────────────────────────────────────────────────────────────────
+
+enum CommissionBasis {
+  SERVICE
+  PRODUCT
+  FIXED
+}
+
+model CommissionRule {
+  id          String          @id @default(uuid())
+  barberId    String?
+  serviceId   String?
+  productId   String?
+  basis       CommissionBasis
+  percent     Decimal?        @db.Decimal(5, 2)
+  fixedAmount Decimal?        @db.Decimal(10, 2)
+  validFrom   DateTime        @default(now())
+  validTo     DateTime?
+  active      Boolean         @default(true)
+
+  barber  Barber?  @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([barberId, active])
+}
+
+enum CommissionStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+model Commission {
+  id                   String            @id @default(uuid())
+  barberId             String
+  saleItemId           String?           @unique
+  attendanceItemId     String?           @unique
+  amount               Decimal           @db.Decimal(10, 2)
+  basis                CommissionBasis
+  percentApplied       Decimal?          @db.Decimal(5, 2)
+  periodReference      String // "2026-11"
+  status               CommissionStatus  @default(PENDING)
+  paidAt               DateTime?
+  commissionPaymentId  String?
+  createdAt            DateTime          @default(now())
+
+  barber            Barber             @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  saleItem          SaleItem?          @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+  attendanceItem    AttendanceItem?    @relation(fields: [attendanceItemId], references: [id], onDelete: SetNull)
+  commissionPayment CommissionPayment? @relation(fields: [commissionPaymentId], references: [id], onDelete: SetNull)
+
+  @@index([barberId, periodReference])
+  @@index([status])
+}
+
+model CommissionPayment {
+  id           String   @id @default(uuid())
+  barberId     String
+  periodStart  DateTime
+  periodEnd    DateTime
+  totalAmount  Decimal  @db.Decimal(10, 2)
+  paidAt       DateTime @default(now())
+  paidByUserId String
+  notes        String?
+
+  barber   Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  paidBy   User   @relation(fields: [paidByUserId], references: [id], onDelete: Restrict)
+  commissions Commission[]
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Fidelidade, pacotes e promoções
+// ──────────────────────────────────────────────────────────────────────────
+
+model LoyaltyAccount {
+  id             String @id @default(uuid())
+  customerId     String @unique
+  pointsBalance  Int    @default(0)
+
+  customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transactions LoyaltyTransaction[]
+}
+
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  ADJUST
+  EXPIRE
+}
+
+model LoyaltyTransaction {
+  id               String                 @id @default(uuid())
+  loyaltyAccountId String
+  type             LoyaltyTransactionType
+  points           Int
+  saleId           String?
+  description      String?
+  createdAt        DateTime               @default(now())
+
+  loyaltyAccount LoyaltyAccount @relation(fields: [loyaltyAccountId], references: [id], onDelete: Cascade)
+  sale           Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
+}
+
+model Package {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  price         Decimal  @db.Decimal(10, 2)
+  validityDays  Int
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items            PackageItem[]
+  saleItems        SaleItem[]
+  customerBalances CustomerPackageBalance[]
+}
+
+model PackageItem {
+  id                String @id @default(uuid())
+  packageId         String
+  serviceId         String
+  quantityIncluded  Int
+
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+}
+
+model CustomerPackageBalance {
+  id            String    @id @default(uuid())
+  customerId    String
+  packageId     String
+  saleId        String?
+  purchasedAt   DateTime  @default(now())
+  expiresAt     DateTime?
+  usesRemaining Int
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  package  Package  @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  sale     Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+model Coupon {
+  id                 String       @id @default(uuid())
+  code               String       @unique
+  description        String?
+  discountType       DiscountType
+  discountValue      Decimal      @db.Decimal(10, 2)
+  maxRedemptions     Int?
+  redemptionsCount   Int          @default(0)
+  minPurchaseAmount  Decimal?     @db.Decimal(10, 2)
+  validFrom          DateTime
+  validTo            DateTime
+  active             Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+}
+
+model Promotion {
+  id            String       @id @default(uuid())
+  name          String
+  description   String?
+  discountType  DiscountType
+  discountValue Decimal      @db.Decimal(10, 2)
+  startDate     DateTime
+  endDate       DateTime
+  active        Boolean      @default(true)
+  rules         Json?
+  createdAt     DateTime     @default(now())
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Avaliações
+// ──────────────────────────────────────────────────────────────────────────
+
+enum ReviewModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Review {
+  id                String                  @id @default(uuid())
+  appointmentId     String?                 @unique
+  customerId        String
+  barberId          String?
+  rating            Int
+  serviceRating     Int?
+  experienceRating  Int?
+  comment           String?
+  moderationStatus  ReviewModerationStatus  @default(PENDING)
+  responseText      String?
+  respondedAt       DateTime?
+  respondedByUserId String?
+  createdAt         DateTime                @default(now())
+
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  customer      Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  barber        Barber?      @relation(fields: [barberId], references: [id], onDelete: SetNull)
+  respondedBy   User?        @relation(fields: [respondedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([barberId])
+  @@index([moderationStatus])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Notificações
+// ──────────────────────────────────────────────────────────────────────────
+
+enum NotificationChannel {
+  WHATSAPP
+  EMAIL
+  PUSH
+  SMS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  DELIVERED
+  READ
+}
+
+model Notification {
+  id            String              @id @default(uuid())
+  customerId    String?
+  eventType     String
+  channel       NotificationChannel
+  title         String
+  body          String
+  scheduledFor  DateTime?
+  sentAt        DateTime?
+  status        NotificationStatus  @default(PENDING)
+  metadata      Json?
+  createdAt     DateTime            @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  logs     NotificationLog[]
+
+  @@index([status])
+}
+
+model NotificationLog {
+  id               String   @id @default(uuid())
+  notificationId   String
+  attemptAt        DateTime @default(now())
+  success          Boolean
+  errorMessage     String?
+  providerResponse Json?
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Configurações da barbearia
+// ──────────────────────────────────────────────────────────────────────────
+
+model BusinessSettings {
+  id                      String   @id @default(uuid())
+  name                    String   @default("Barbearia Rodrigues")
+  logoUrl                 String?
+  description             String?
+  address                 String?
+  phone                   String?
+  whatsapp                String?
+  email                   String?
+  socialLinks             Json?
+  timezone                String   @default("America/Sao_Paulo")
+  currency                String   @default("BRL")
+  minBookingNoticeMinutes Int      @default(60)
+  maxBookingHorizonDays   Int      @default(60)
+  cancellationPolicyText  String?
+  defaultBufferMinutes    Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model BusinessHours {
+  id        String  @id @default(uuid())
+  weekday   Int     @unique // 0 = domingo ... 6 = sábado
+  openTime  String?
+  closeTime String?
+  closed    Boolean @default(false)
+}
+
+model Holiday {
+  id          String   @id @default(uuid())
+  date        DateTime
+  description String?
+  closed      Boolean  @default(true)
+}
+
+model Attachment {
+  id             String   @id @default(uuid())
+  fileName       String
+  url            String
+  mimeType       String
+  sizeBytes      Int
+  uploadedByUserId String?
+  relatedType    String?
+  relatedId      String?
+  createdAt      DateTime @default(now())
+
+  uploadedBy User?     @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  expenses   Expense[]
+}

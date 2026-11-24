@@ -1,0 +1,22 @@
+{
+  "name": "barbearia-rodrigues",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Barbearia Rodrigues — sistema completo de gestão de barbearia (web, API, banco de dados).",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w web",
+    "dev:api": "npm run start:dev -w api",
+    "build:web": "npm run build -w web",
+    "build:api": "npm run build -w api",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "prisma:generate": "npm run prisma:generate -w api",
+    "prisma:migrate": "npm run prisma:migrate -w api",
+    "prisma:studio": "npm run prisma:studio -w api",
+    "prisma:seed": "npm run prisma:seed -w api"
+  }
+}

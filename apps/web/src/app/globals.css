@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-playfair), ui-serif, Georgia, serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-purple: var(--purple);
+  --color-purple-foreground: var(--purple-foreground);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Barbearia Rodrigues — design tokens.
+ * Tema escuro é o padrão. Paleta "Soft Dark": fundo cinza-chumbo (nunca preto
+ * puro), texto off-white (nunca branco puro) e cores de estado dessaturadas —
+ * pensada para reduzir o cansaço visual de telas escuras com alto contraste
+ * "estourado". O dourado (#C7A56A) segue reservado para marca/destaques,
+ * nunca como cor dominante de telas inteiras.
+ */
+:root {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --background: #F6F5F3;
+  --foreground: #26262B;
+  --card: #FFFFFF;
+  --card-foreground: #26262B;
+  --popover: #FFFFFF;
+  --popover-foreground: #26262B;
+  --primary: #9C7D44;
+  --primary-foreground: #FFFFFF;
+  --secondary: #ECEBE8;
+  --secondary-foreground: #26262B;
+  --muted: #ECEBE8;
+  --muted-foreground: #68686F;
+  --accent: #ECEBE8;
+  --accent-foreground: #26262B;
+  --destructive: #B5564F;
+  --border: #E2E1DD;
+  --input: #E2E1DD;
+  --ring: #AD8A54;
+  --chart-1: #AD8A54;
+  --chart-2: #4A6E94;
+  --chart-3: #3F7A5C;
+  --chart-4: #A6701E;
+  --chart-5: #6E5A92;
+  --radius: 0.625rem;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #26262B;
+  --sidebar-primary: #9C7D44;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #ECEBE8;
+  --sidebar-accent-foreground: #26262B;
+  --sidebar-border: #E2E1DD;
+  --sidebar-ring: #AD8A54;
+  --gold: #AD8A54;
+  --gold-foreground: #FFFFFF;
+  --success: #3F7A5C;
+  --success-foreground: #FFFFFF;
+  --warning: #A6701E;
+  --warning-foreground: #FFFFFF;
+  --info: #4A6E94;
+  --info-foreground: #FFFFFF;
+  --purple: #6E5A92;
+  --purple-foreground: #FFFFFF;
+}
+
+.dark {
+  --background: #17181B;
+  --foreground: #DCDDE1;
+  --card: #1E1F23;
+  --card-foreground: #DCDDE1;
+  --popover: #1E1F23;
+  --popover-foreground: #DCDDE1;
+  --primary: #BFA06B;
+  --primary-foreground: #17181B;
+  --secondary: #232428;
+  --secondary-foreground: #DCDDE1;
+  --muted: #1C1D20;
+  --muted-foreground: #8B8D96;
+  --accent: #26272B;
+  --accent-foreground: #DCDDE1;
+  --destructive: #C97570;
+  --border: rgba(220, 221, 225, 0.08);
+  --input: rgba(220, 221, 225, 0.1);
+  --ring: #BFA06B;
+  --chart-1: #BFA06B;
+  --chart-2: #7C9CC4;
+  --chart-3: #6FAE8D;
+  --chart-4: #D9A355;
+  --chart-5: #9C8AC0;
+  --radius: 0.625rem;
+  --sidebar: #131416;
+  --sidebar-foreground: #DCDDE1;
+  --sidebar-primary: #BFA06B;
+  --sidebar-primary-foreground: #17181B;
+  --sidebar-accent: #202124;
+  --sidebar-accent-foreground: #DCDDE1;
+  --sidebar-border: rgba(220, 221, 225, 0.08);
+  --sidebar-ring: #BFA06B;
+  --gold: #C7A56A;
+  --gold-foreground: #17181B;
+  --success: #6FAE8D;
+  --success-foreground: #17181B;
+  --warning: #D9A355;
+  --warning-foreground: #17181B;
+  --info: #7C9CC4;
+  --info-foreground: #17181B;
+  --purple: #9C8AC0;
+  --purple-foreground: #17181B;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight;
+  }
+}
