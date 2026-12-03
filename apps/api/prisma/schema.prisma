@@ -470,10 +470,13 @@ model Sale {
   barberId           String?
   cashRegisterId     String?
   soldByUserId       String
+  couponId           String?
   subtotal           Decimal    @db.Decimal(10, 2)
   discount           Decimal    @db.Decimal(10, 2) @default(0)
   tip                Decimal    @db.Decimal(10, 2) @default(0)
   total              Decimal    @db.Decimal(10, 2)
+  pointsEarned       Int        @default(0)
+  pointsRedeemed     Int        @default(0)
   status             SaleStatus @default(OPEN)
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
@@ -483,6 +486,7 @@ model Sale {
   barber           Barber?           @relation(fields: [barberId], references: [id], onDelete: SetNull)
   cashRegister     CashRegister?     @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
   soldBy           User              @relation(fields: [soldByUserId], references: [id], onDelete: Restrict)
+  coupon           Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
 
   items              SaleItem[]
   payments           Payment[]
@@ -963,6 +967,8 @@ model Coupon {
   validTo            DateTime
   active             Boolean      @default(true)
   createdAt          DateTime     @default(now())
+
+  sales Sale[]
 }
 
 model Promotion {
@@ -1081,6 +1087,9 @@ model BusinessSettings {
   maxBookingHorizonDays   Int      @default(60)
   cancellationPolicyText  String?
   defaultBufferMinutes    Int      @default(0)
+  loyaltyEnabled          Boolean  @default(true)
+  loyaltyEarnRate         Int      @default(1) // pontos ganhos por R$1 gasto (líquido, após descontos)
+  loyaltyRedeemRate       Int      @default(100) // pontos necessários para resgatar R$1 de desconto
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 }

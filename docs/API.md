@@ -3,7 +3,7 @@
 Documentação interativa (Swagger/OpenAPI) servida pela própria API em desenvolvimento:
 **http://localhost:3333/docs**.
 
-Este arquivo lista os endpoints implementados até a Fase 5. Novas fases adicionam suas seções
+Este arquivo lista os endpoints implementados até a Fase 6. Novas fases adicionam suas seções
 aqui conforme os módulos entram em produção (ver `docs/PROJECT_PROGRESS.md`).
 
 Base URL local: `http://localhost:3333`. Todas as rotas autenticadas esperam
@@ -144,9 +144,12 @@ Base URL local: `http://localhost:3333`. Todas as rotas autenticadas esperam
 | --- | --- | --- | --- |
 | GET | `/sales?from=&to=` | `ADMIN`/`MANAGER`/`RECEPTIONIST`/`FINANCE` | histórico de vendas |
 | GET | `/sales/:id` | idem | detalhe com itens e pagamentos |
-| POST | `/sales/from-attendance/:attendanceId` | `ADMIN`/`MANAGER`/`RECEPTIONIST` | fatura uma comanda concluída (desconto, gorjeta, pagamentos — a soma deve bater com o total) |
-| POST | `/sales` | idem | venda direta no PDV (sem comanda), só serviços por enquanto |
-| PATCH | `/sales/:id/cancel` | idem | cancela a venda; estorna o caixa só se o caixa original ainda estiver aberto |
+| POST | `/sales/from-attendance/:attendanceId` | `ADMIN`/`MANAGER`/`RECEPTIONIST` | fatura uma comanda concluída (desconto, gorjeta, pagamentos — a soma deve bater com o total); aceita `couponCode` e `redeemPoints` (Fase 6) |
+| POST | `/sales` | idem | venda direta no PDV (sem comanda); aceita `couponCode` e `redeemPoints` (Fase 6) |
+| PATCH | `/sales/:id/cancel` | idem | cancela a venda; estorna o caixa (se ainda aberto), as comissões pendentes, o resgate/ganho de pontos e a redenção do cupom |
+
+> Toda venda completada gera automaticamente comissão (quando o item tem barbeiro associado) e
+> pontos de fidelidade (quando há cliente associado) — ver seções Comissões e Fidelidade abaixo.
 
 ## Despesas
 
@@ -163,7 +166,67 @@ Base URL local: `http://localhost:3333`. Todas as rotas autenticadas esperam
 
 | Método | Rota | Auth | Descrição |
 | --- | --- | --- | --- |
-| GET | `/financial/summary?from=&to=` | `ADMIN`/`MANAGER`/`FINANCE` | faturamento bruto/líquido, descontos, gorjetas, despesas pagas/pendentes, resultado operacional, por forma de pagamento e por dia |
+| GET | `/financial/summary?from=&to=` | `ADMIN`/`MANAGER`/`FINANCE` | faturamento bruto/líquido, descontos, gorjetas, despesas pagas/pendentes, comissões acumuladas/pagas, resultado operacional, por forma de pagamento e por dia |
+
+## Comissões
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET/POST | `/commission-rules?barberId=` | `ADMIN`/`MANAGER`/`FINANCE` | regras de comissão (por barbeiro e/ou serviço/produto, percentual ou valor fixo) |
+| PATCH | `/commission-rules/:id` | idem | ativa/desativa, ajusta percentual/valor/validade |
+| GET | `/commissions?barberId=&status=&periodReference=` | equipe financeira (tudo) ou o próprio `BARBER` (somente as suas) | lançamentos gerados automaticamente a cada venda |
+| GET | `/commissions/summary?from=&to=` | `ADMIN`/`MANAGER`/`FINANCE` | total pendente por barbeiro no período |
+| POST | `/commissions/pay` | idem | `{ barberId, periodStart, periodEnd }` → paga todas as comissões pendentes do período num só lote; 409 se uma comissão do lote já tiver sido paga por outra chamada simultânea |
+| GET | `/commission-payments?barberId=` | equipe financeira ou o próprio barbeiro | histórico de pagamentos |
+
+> Resolução da regra aplicável a um item vendido, da mais para a menos específica: regra
+> barbeiro+item → regra só do barbeiro → regra só do item → regra global → `Service.commissionPercent`
+> → `Barber.commissionDefaultPercent` → nenhuma comissão. O valor é calculado sobre o preço já líquido
+> de desconto (rateio proporcional do desconto da venda).
+
+## Fidelidade
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET | `/loyalty/me` | cliente autenticado | próprio saldo de pontos e extrato |
+| GET | `/loyalty/accounts/:customerId` | `ADMIN`/`MANAGER`/`RECEPTIONIST`/`FINANCE` | saldo e extrato de um cliente |
+| POST | `/loyalty/accounts/:customerId/adjust` | `ADMIN`/`MANAGER`/`FINANCE` | ajuste manual de pontos (`points` positivo ou negativo, `description`) |
+
+> Taxas configuráveis em `BusinessSettings` (`loyaltyEnabled`, `loyaltyEarnRate` — pontos por R$1
+> gasto, `loyaltyRedeemRate` — pontos por R$1 de desconto). Pontos são ganhos e resgatados
+> automaticamente ao finalizar uma venda com cliente associado (`redeemPoints` no corpo da venda).
+
+## Pacotes
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET | `/packages?active=` | `ADMIN`/`MANAGER`/`RECEPTIONIST`/`FINANCE` | catálogo de pacotes (com os serviços inclusos) |
+| POST/PATCH | `/packages` / `/packages/:id` | `ADMIN`/`MANAGER` | cria/edita pacote (nome, preço, validade em dias, itens) |
+| POST | `/packages/:id/sell` | `ADMIN`/`MANAGER`/`RECEPTIONIST` | vende o pacote a um cliente (gera venda + saldo de usos) |
+| GET | `/customers/:customerId/package-balances` | idem | saldos de pacotes do cliente |
+| PATCH | `/package-balances/:id/consume` | idem | consome um uso do pacote (valida saldo e validade) |
+
+## Cupons
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET/POST | `/coupons` | `ADMIN`/`MANAGER` | lista/cria cupons (percentual ou valor fixo, validade, limite de usos, compra mínima) |
+| PATCH | `/coupons/:id` | `ADMIN`/`MANAGER` | edita/ativa/desativa |
+| GET | `/coupons/:code/preview?subtotal=` | `ADMIN`/`MANAGER`/`RECEPTIONIST` | valida o cupom e calcula o desconto, sem consumir uma redenção |
+
+> A redenção (incremento de `redemptionsCount`) só acontece de fato dentro da transação da venda
+> (`couponCode` no corpo de `POST /sales` ou `POST /sales/from-attendance/:id`), de forma atômica —
+> impossível estourar o limite de usos mesmo sob vendas concorrentes.
+
+## Promoções
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET/POST | `/promotions` | `ADMIN`/`MANAGER`/`RECEPTIONIST`/`FINANCE` (GET) / `ADMIN`/`MANAGER` (POST) | campanhas informativas (nome, desconto, período) |
+| PATCH | `/promotions/:id` | `ADMIN`/`MANAGER` | edita/ativa/desativa |
+
+> Diferente dos cupons, a promoção não é aplicada automaticamente numa venda — é uma campanha para
+> divulgação (site, redes sociais) que a equipe usa como referência ao conceder um desconto manual.
 
 ## Convenções de erro
 

@@ -24,6 +24,9 @@ export interface Sale {
   discount: string;
   tip: string;
   total: string;
+  pointsEarned: number;
+  pointsRedeemed: number;
+  couponId: string | null;
   createdAt: string;
   customer: { id: string; name: string; phone: string } | null;
   barber: { id: string; name: string } | null;
@@ -52,7 +55,7 @@ export function getSale(id: string) {
 
 export function finalizeAttendanceSale(
   attendanceId: string,
-  input: { discount?: number; tip?: number; payments: PaymentInput[] },
+  input: { discount?: number; tip?: number; payments: PaymentInput[]; couponCode?: string; redeemPoints?: number },
 ) {
   return apiFetch<Sale>(`/sales/from-attendance/${attendanceId}`, {
     method: "POST",
@@ -74,6 +77,8 @@ export function createDirectSale(input: {
   discount?: number;
   tip?: number;
   payments: PaymentInput[];
+  couponCode?: string;
+  redeemPoints?: number;
 }) {
   return apiFetch<Sale>("/sales", { method: "POST", body: JSON.stringify(input) });
 }

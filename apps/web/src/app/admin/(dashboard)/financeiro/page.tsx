@@ -90,6 +90,14 @@ export default function FinanceiroPage() {
                 -{money(summary.expensesPaid)}
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs font-medium text-muted-foreground">Comissões pagas</CardTitle>
+              </CardHeader>
+              <CardContent className="text-lg font-semibold text-destructive">
+                -{money(summary.commissionsPaid)}
+              </CardContent>
+            </Card>
             <Card className="border-gold/40">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-medium text-muted-foreground">Resultado operacional</CardTitle>
@@ -137,7 +145,11 @@ export default function FinanceiroPage() {
             </Card>
           </div>
 
-          <p className="text-xs text-muted-foreground">{summary.note}</p>
+          <p className="text-xs text-muted-foreground">
+            O resultado operacional já desconta as comissões pagas no período. Além disso, há{" "}
+            {money(summary.commissionsAccrued)} em comissões acumuladas (pagas + pendentes) geradas
+            no período — a parte ainda pendente é um passivo a pagar, visível em Comissões.
+          </p>
         </>
       ) : null}
     </div>

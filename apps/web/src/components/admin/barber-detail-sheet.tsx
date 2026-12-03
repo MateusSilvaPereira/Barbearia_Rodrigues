@@ -25,6 +25,7 @@ import {
   useRemoveBarberTimeOff,
   useSetBarberSchedule,
   useSetBarberServices,
+  useUpdateBarber,
 } from "@/hooks/use-barbers";
 import { useServices } from "@/hooks/use-services";
 import type { Barber, ScheduleEntryInput } from "@/lib/api/barbers";
@@ -70,9 +71,11 @@ export function BarberDetailSheet({
   const { data: timeOff } = useBarberTimeOff(barber?.id);
   const addTimeOff = useAddBarberTimeOff();
   const removeTimeOff = useRemoveBarberTimeOff();
+  const updateBarber = useUpdateBarber();
 
   const [days, setDays] = useState<DayState[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
+  const [commissionPercent, setCommissionPercent] = useState("");
   const [timeOffForm, setTimeOffForm] = useState({
     startAt: "",
     endAt: "",
@@ -84,10 +87,23 @@ export function BarberDetailSheet({
     if (barber) {
       setDays(buildInitialDays(barber));
       setSelectedServiceIds(barber.services.map((s) => s.serviceId));
+      setCommissionPercent(barber.commissionDefaultPercent ?? "");
     }
   }, [barber]);
 
   if (!barber) return null;
+
+  async function saveCommission() {
+    try {
+      await updateBarber.mutateAsync({
+        id: barber!.id,
+        input: { commissionDefaultPercent: commissionPercent === "" ? null : Number(commissionPercent) },
+      });
+      toast.success("Comissão padrão atualizada");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Erro ao salvar comissão");
+    }
+  }
 
   async function saveSchedule() {
     const entries: ScheduleEntryInput[] = days
@@ -158,6 +174,9 @@ export function BarberDetailSheet({
             </TabsTrigger>
             <TabsTrigger value="bloqueios" className="flex-1">
               Bloqueios
+            </TabsTrigger>
+            <TabsTrigger value="comissao" className="flex-1">
+              Comissão
             </TabsTrigger>
           </TabsList>
 
@@ -300,6 +319,29 @@ export function BarberDetailSheet({
                 </div>
               ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="comissao" className="space-y-3 pt-4">
+            <p className="text-sm text-muted-foreground">
+              Percentual padrão aplicado aos serviços deste barbeiro quando não houver uma regra de
+              comissão mais específica cadastrada em Comissões.
+            </p>
+            <div>
+              <Label className="mb-1.5 block">Comissão padrão (%)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                placeholder="Sem comissão padrão"
+                value={commissionPercent}
+                onChange={(e) => setCommissionPercent(e.target.value)}
+              />
+            </div>
+            <Button onClick={saveCommission} disabled={updateBarber.isPending} className="w-full">
+              {updateBarber.isPending && <Loader2 className="size-4 animate-spin" />}
+              Salvar comissão
+            </Button>
           </TabsContent>
         </Tabs>
       </SheetContent>

@@ -25,6 +25,11 @@ import { FinancialModule } from './financial/financial.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module.js';
+import { CommissionsModule } from './commissions/commissions.module.js';
+import { LoyaltyModule } from './loyalty/loyalty.module.js';
+import { PackagesModule } from './packages/packages.module.js';
+import { CouponsModule } from './coupons/coupons.module.js';
+import { PromotionsModule } from './promotions/promotions.module.js';
 import './users/user.types.js';
 
 @Module({
@@ -57,6 +62,11 @@ import './users/user.types.js';
     ProductsModule,
     SuppliersModule,
     PurchaseOrdersModule,
+    CommissionsModule,
+    LoyaltyModule,
+    PackagesModule,
+    CouponsModule,
+    PromotionsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

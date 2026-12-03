@@ -30,8 +30,15 @@ export function useCreateBarber() {
 export function useUpdateBarber() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<Pick<Barber, "name" | "phone" | "bio" | "status">> }) =>
-      updateBarber(id, input),
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: string;
+      input: Partial<Pick<Barber, "name" | "phone" | "bio" | "status">> & {
+        commissionDefaultPercent?: number | null;
+      };
+    }) => updateBarber(id, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["barbers"] }),
   });
 }

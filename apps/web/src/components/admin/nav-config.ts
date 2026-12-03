@@ -46,9 +46,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Financeiro", href: "/admin/financeiro", icon: Landmark, implemented: true },
   { label: "Despesas", href: "/admin/despesas", icon: Receipt, implemented: true },
   { label: "Caixa", href: "/admin/caixa", icon: WalletCards, implemented: true },
-  { label: "Comissões", href: "/admin/comissoes", icon: Percent, implemented: false },
+  { label: "Comissões", href: "/admin/comissoes", icon: Percent, implemented: true },
+  { label: "Marketing", href: "/admin/marketing", icon: Megaphone, implemented: true },
   { label: "Relatórios", href: "/admin/relatorios", icon: BarChart3, implemented: false },
-  { label: "Marketing", href: "/admin/marketing", icon: Megaphone, implemented: false },
   { label: "Avaliações", href: "/admin/avaliacoes", icon: Star, implemented: false },
   { label: "Usuários", href: "/admin/usuarios", icon: UserCog, implemented: true },
   { label: "Configurações", href: "/admin/configuracoes", icon: Settings, implemented: true },
@@ -76,8 +76,9 @@ function group(label: string, itemLabels: string[]): NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   group("Visão geral", ["Dashboard"]),
   group("Atendimento", ["Agenda", "Fila de Espera", "Atendimentos", "Clientes", "Barbeiros", "Serviços"]),
-  group("Vendas & financeiro", ["Vendas", "Financeiro", "Despesas", "Caixa"]),
+  group("Vendas & financeiro", ["Vendas", "Financeiro", "Despesas", "Caixa", "Comissões"]),
   group("Estoque", ["Produtos", "Estoque", "Fornecedores", "Compras"]),
+  group("Marketing", ["Marketing"]),
   group("Administração", ["Usuários", "Configurações"]),
-  group("Em breve", ["Comissões", "Relatórios", "Marketing", "Avaliações"]),
+  group("Em breve", ["Relatórios", "Avaliações"]),
 ];

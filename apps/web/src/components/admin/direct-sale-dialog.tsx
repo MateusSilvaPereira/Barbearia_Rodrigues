@@ -21,6 +21,7 @@ import { useBarbers } from "@/hooks/use-barbers";
 import { useProducts } from "@/hooks/use-products";
 import { usePaymentMethods } from "@/hooks/use-payment-methods";
 import { useCreateDirectSale } from "@/hooks/use-sales";
+import { useCouponPreview } from "@/hooks/use-coupon-preview";
 import { ApiError } from "@/lib/api-client";
 
 function money(value: number) {
@@ -64,7 +65,8 @@ export function DirectSaleDialog() {
   }
 
   const subtotal = cart.reduce((sum, item) => sum + priceOf(item) * item.quantity, 0);
-  const dueTotal = subtotal + Number(tip || 0);
+  const coupon = useCouponPreview(subtotal);
+  const dueTotal = Math.max(subtotal - coupon.discountAmount, 0) + Number(tip || 0);
   const paidTotal = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const remaining = Number((dueTotal - paidTotal).toFixed(2));
 
@@ -72,6 +74,7 @@ export function DirectSaleDialog() {
     setCart([]);
     setTip("0");
     setRows([{ paymentMethodId: "", amount: "" }]);
+    coupon.reset();
   }
 
   function addItem(kind: "service" | "product", id: string) {
@@ -97,6 +100,7 @@ export function DirectSaleDialog() {
         })),
         tip: Number(tip) || 0,
         payments: rows.map((r) => ({ paymentMethodId: r.paymentMethodId, amount: Number(r.amount) })),
+        couponCode: coupon.applied?.code,
       });
       toast.success("Venda registrada");
       setOpen(false);
@@ -184,6 +188,24 @@ export function DirectSaleDialog() {
           <div className="flex justify-between text-sm font-medium">
             <span>Subtotal</span>
             <span>{money(subtotal)}</span>
+          </div>
+
+          <div>
+            <Label className="mb-1.5 block">Cupom (opcional)</Label>
+            <div className="flex gap-2">
+              <Input
+                value={coupon.code}
+                onChange={(e) => coupon.setCode(e.target.value)}
+                placeholder="Código do cupom"
+              />
+              <Button type="button" variant="outline" onClick={coupon.apply} disabled={!coupon.code}>
+                Aplicar
+              </Button>
+            </div>
+            {coupon.applied && (
+              <p className="mt-1 text-xs text-success">Desconto de {money(coupon.applied.discountAmount)} aplicado</p>
+            )}
+            {coupon.error && <p className="mt-1 text-xs text-destructive">{coupon.error}</p>}
           </div>
 
           <div>

@@ -54,7 +54,16 @@ export function createBarber(input: CreateBarberInput) {
   return apiFetch<Barber>("/barbers", { method: "POST", body: JSON.stringify(input) });
 }
 
-export function updateBarber(id: string, input: Partial<{ name: string; phone: string | null; bio: string | null; status: Barber["status"] }>) {
+export function updateBarber(
+  id: string,
+  input: Partial<{
+    name: string;
+    phone: string | null;
+    bio: string | null;
+    status: Barber["status"];
+    commissionDefaultPercent: number | null;
+  }>,
+) {
   return apiFetch<Barber>(`/barbers/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 

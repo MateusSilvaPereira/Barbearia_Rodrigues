@@ -18,6 +18,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useCustomer, useUpdateCustomer } from "@/hooks/use-customers";
+import { useAdjustLoyalty } from "@/hooks/use-loyalty";
+import { useConsumePackageBalance } from "@/hooks/use-packages";
 import { ApiError } from "@/lib/api-client";
 import { APPOINTMENT_STATUS_CLASSES, APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-status";
 import { STATUS_COLOR } from "@/lib/status-colors";
@@ -35,9 +37,12 @@ export function CustomerDetailSheet({
 }) {
   const { data: customer, isLoading } = useCustomer(customerId ?? undefined);
   const updateCustomer = useUpdateCustomer();
+  const adjustLoyalty = useAdjustLoyalty();
+  const consumePackageBalance = useConsumePackageBalance();
 
   const [notes, setNotes] = useState("");
   const [preferences, setPreferences] = useState("");
+  const [loyaltyAdjustment, setLoyaltyAdjustment] = useState("");
 
   useEffect(() => {
     if (customer) {
@@ -53,6 +58,34 @@ export function CustomerDetailSheet({
       toast.success("Observações salvas");
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Erro ao salvar");
+    }
+  }
+
+  async function consumePackage(balanceId: string) {
+    try {
+      await consumePackageBalance.mutateAsync(balanceId);
+      toast.success("Uso registrado");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Erro ao registrar uso");
+    }
+  }
+
+  async function applyLoyaltyAdjustment() {
+    if (!customerId || !loyaltyAdjustment) return;
+    const points = Number(loyaltyAdjustment);
+    if (!points) {
+      toast.error("Informe uma quantidade de pontos diferente de zero");
+      return;
+    }
+    try {
+      await adjustLoyalty.mutateAsync({
+        customerId,
+        input: { points, description: points > 0 ? "Ajuste manual (crédito)" : "Ajuste manual (débito)" },
+      });
+      setLoyaltyAdjustment("");
+      toast.success("Saldo de fidelidade ajustado");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Erro ao ajustar pontos");
     }
   }
 
@@ -104,6 +137,75 @@ export function CustomerDetailSheet({
                   {updateCustomer.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   Salvar
                 </Button>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-muted-foreground">Fidelidade</p>
+                <div className="flex items-center justify-between rounded-md border border-border p-2 text-sm">
+                  <span>Saldo de pontos</span>
+                  <Badge variant="outline" className={STATUS_COLOR.success}>
+                    {customer.loyaltyAccount?.pointsBalance ?? 0} pts
+                  </Badge>
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    placeholder="Ex.: 50 ou -20"
+                    value={loyaltyAdjustment}
+                    onChange={(e) => setLoyaltyAdjustment(e.target.value)}
+                  />
+                  <Button size="sm" onClick={applyLoyaltyAdjustment} disabled={adjustLoyalty.isPending}>
+                    {adjustLoyalty.isPending && <Loader2 className="size-3.5 animate-spin" />}
+                    Ajustar
+                  </Button>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-muted-foreground">Pacotes</p>
+                {customer.packageBalances.length === 0 && (
+                  <p className="text-sm text-muted-foreground">Nenhum pacote ativo.</p>
+                )}
+                {customer.packageBalances.map((b) => {
+                  const expired = !!b.expiresAt && new Date(b.expiresAt) < new Date();
+                  return (
+                    <div
+                      key={b.id}
+                      className="flex items-center justify-between rounded-md border border-border p-2 text-sm"
+                    >
+                      <div>
+                        <p>{b.package.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {b.expiresAt
+                            ? `${expired ? "Venceu em" : "Válido até"} ${new Date(b.expiresAt).toLocaleDateString("pt-BR")}`
+                            : "Sem validade"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className={b.usesRemaining > 0 && !expired ? STATUS_COLOR.success : STATUS_COLOR.muted}
+                        >
+                          {b.usesRemaining} uso(s)
+                        </Badge>
+                        {b.usesRemaining > 0 && !expired && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => consumePackage(b.id)}
+                            disabled={consumePackageBalance.isPending}
+                          >
+                            Registrar uso
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               <Separator />

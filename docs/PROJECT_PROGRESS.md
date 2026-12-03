@@ -1,6 +1,6 @@
 # Progresso do projeto
 
-Atualizado em: 2026-11-23 (Fase 5 concluída).
+Atualizado em: 2026-12-03 (Fase 6 concluída).
 
 ## Fase 1 — Fundação ✅ concluída
 
@@ -184,9 +184,106 @@ Atualizado em: 2026-11-23 (Fase 5 concluída).
 - Compras não têm previsão de reposição automática (ponto de pedido sugerido); fica para os
   relatórios/indicadores da Fase 7.
 
-## Fase 6 — Comissões e fidelização 🔜 não iniciada
+## Fase 6 — Comissões e fidelização ✅ concluída
 
-Comissões, pacotes, fidelidade, promoções, cupons.
+- [x] Comissões (`/admin/comissoes`): regras por barbeiro e/ou serviço/produto (percentual ou valor
+      fixo, com vigência), geradas automaticamente a cada item vendido com barbeiro associado — a
+      regra aplicável é resolvida da mais para a menos específica, com fallback para
+      `Service.commissionPercent` e `Barber.commissionDefaultPercent` (editável na ficha do
+      barbeiro) quando não há regra explícita. Lançamentos (aba "Lançamentos") e pagamento em lote
+      por barbeiro/período (aba "Pagamentos"), com histórico.
+- [x] Fidelidade: pontos ganhos automaticamente em toda venda concluída com cliente associado e
+      resgatáveis como desconto na própria venda (taxas configuráveis em Configurações →
+      `/admin/marketing` → aba Fidelidade: pontos por R$1 ganho e pontos por R$1 de resgate).
+      Consulta e ajuste manual de saldo pela ficha do cliente ou pela busca em Marketing.
+- [x] Pacotes (`/admin/marketing` → aba Pacotes): catálogo de pacotes (serviços inclusos + preço +
+      validade), venda ao cliente (gera venda real + saldo de usos) e consumo de uma sessão a
+      partir da ficha do cliente.
+- [x] Cupons (`/admin/marketing` → aba Cupons): código, tipo de desconto (percentual/fixo),
+      validade, limite de usos e compra mínima; aplicados no PDV (venda direta) e no faturamento de
+      comanda, com redenção atômica (não estoura o limite sob concorrência) e estorno automático se
+      a venda for cancelada.
+- [x] Promoções (`/admin/marketing` → aba Promoções): campanhas informativas (nome, desconto,
+      período) para divulgação — não aplicadas automaticamente ao total da venda (diferente do
+      cupom).
+- [x] Financeiro: o resumo (`/admin/financeiro`) agora deduz as comissões acumuladas (pagas e
+      pendentes) do resultado operacional do período.
+- [x] Navegação atualizada: Comissões e Marketing saem de "Em breve" para módulos navegáveis.
+- [x] Validado via API (`curl`, ponta a ponta): regra de comissão por barbeiro+serviço aplicada
+      corretamente sobre o valor líquido de um cupom (20% de R$45 = R$9,00); cupom incrementando
+      `redemptionsCount`; pontos de fidelidade ganhos (1pt/R$1) e resgatados (100pts = R$1 de
+      desconto) com saldo exato; cancelamento da venda estornando comissão (`CANCELLED`), pontos
+      (saldo de volta a zero) e cupom (`redemptionsCount` de volta a zero) na mesma transação;
+      venda de pacote creditando `usesRemaining` e consumo decrementando corretamente; pagamento de
+      comissões em lote fechando o `CommissionPayment` com o total exato.
+- [x] Build (`npm run build -w api` e `npm run build -w web`) passam sem erros, incluindo as duas
+      páginas novas do painel.
+
+**Build**: `npm run build -w api` e `npm run build -w web` passam sem erros.
+
+### Revisão de produção e correções de concorrência
+
+Uma revisão de código dedicada (focada em condições de corrida e consistência financeira) encontrou
+10 problemas reais, todos corrigidos antes de considerar a fase pronta para produção:
+
+- **Pagamento de comissões em lote** (`POST /commissions/pay`) podia pagar a mesma comissão duas
+  vezes sob clique duplo/requisições simultâneas — a leitura das pendentes e a marcação como pagas
+  agora acontecem na mesma transação, com o `updateMany` revalidando `status: 'PENDING'` e seu
+  `count` conferido contra o esperado (aborta com 409 se algo mudou no meio do caminho).
+- **Resgate de pontos de fidelidade** (`redeemForSale`) e **consumo de pacote**
+  (`/package-balances/:id/consume`) faziam "ler saldo, checar, decrementar" em passos separados —
+  duas requisições concorrentes podiam, juntas, levar o saldo a negativo. Agora usam `updateMany`
+  com a condição (`pointsBalance >= pontos` / `usesRemaining > 0`) no próprio `WHERE`, igual ao
+  padrão já usado em cupons.
+- **Estorno de pontos de fidelidade** no cancelamento de venda somava o estorno a uma leitura
+  anterior do saldo (podia perder um estorno concorrente); agora usa `increment` atômico.
+- `/loyalty/me` retornava 500 para uma conta `ADMIN` sem `customerId` (a policy libera ADMIN para
+  qualquer ação, inclusive esta); agora valida explicitamente e responde 403.
+- Um usuário com papel `BARBER` sem `barberId` vinculado podia ver as comissões/pagamentos de
+  **todos** os barbeiros em `/commissions` e `/commission-payments` — faltava a mesma trava que
+  `/appointments` já tinha para este caso; adicionada.
+- Editar um cupom (`PATCH /coupons/:id`) não validava `validTo`/`validFrom`, permitindo "vencer"
+  um cupom silenciosamente com uma data inconsistente; validação adicionada.
+- `/commissions/summary` e `/financial/summary` somavam comissões pagas pelo `createdAt` da
+  comissão em vez do `paidAt` do pagamento — misclassificava em qual período o pagamento caiu.
+  Corrigido para usar `paidAt`.
+- O resultado operacional do resumo financeiro deduzia comissões em regime de competência
+  (`commissionsAccrued`, incluindo pendentes) misturado com despesas em regime de caixa
+  (`expensesPaid`, só pagas) — inconsistência metodológica que distorcia o número. Agora deduz
+  `commissionsPaid` (mesmo regime de caixa das despesas); `commissionsAccrued` continua exposto à
+  parte, como passivo a pagar.
+- Período de referência da comissão (`periodReference`) usava UTC em vez do fuso da barbearia —
+  uma venda feita à noite podia ser contabilizada no mês seguinte. Corrigido para usar
+  `BusinessSettings.timezone`.
+- Resolução de `CommissionRule` em empate de especificidade não era determinística (ordem
+  arbitrária do banco); adicionado `orderBy: validFrom desc` como critério de desempate.
+- **"Registrar uso" de um pacote nunca estava, de fato, ligado a um botão na interface** — o
+  endpoint e o hook existiam, mas nenhuma tela os chamava; adicionado à ficha do cliente.
+
+Limpeza de código duplicado (padrão React): a lógica de "aplicar cupom" dos diálogos de venda foi
+extraída para `hooks/use-coupon-preview.ts` (com a invalidação do cupom ao mudar o subtotal
+derivada durante a renderização, não via `useEffect`) e a busca de cliente da página de Marketing
+para `components/admin/customer-search-picker.tsx`.
+
+Todas as correções foram revalidadas via API (`curl`) após a mudança, e os builds do backend e do
+frontend seguem passando sem erros.
+
+### Limitações conhecidas desta fase
+
+- Validação do PDV/painel nesta fase foi feita via API (`curl`) e build/TypeScript — não foi
+  possível rodar a validação em navegador real (Playwright) como nas fases anteriores porque este
+  ambiente não tinha uma ferramenta de browser disponível nesta sessão. As telas novas (`/admin/comissoes`,
+  `/admin/marketing`) compilam e a rota responde 200, mas a interação com os formulários ainda não
+  foi exercida visualmente — recomenda-se uma passada manual ou com Playwright antes de considerar
+  o PDV (campos de cupom/pontos nos diálogos de venda) pronto para produção.
+- Promoção não se aplica automaticamente ao total de uma venda (ver regra 22i) — um motor de regras
+  automático (por categoria, por combo, etc.) ficaria para uma iteração futura, se necessário.
+- Consumo de uma sessão de pacote (`/package-balances/:id/consume`) é uma ação manual da equipe a
+  partir da ficha do cliente; não há ainda integração automática com a comanda (ex.: "pagar este
+  serviço com o pacote X" dentro do atendimento) — o valor do serviço seria lançado normalmente e a
+  equipe reduziria o saldo do pacote à parte.
+- Comissão de venda de pacote não é gerada (não há um "barbeiro responsável" nem uma `CommissionRule`
+  por pacote no modelo atual) — só serviços e produtos geram comissão.
 
 ## Fase 7 — Relatórios e notificações 🔜 não iniciada
 

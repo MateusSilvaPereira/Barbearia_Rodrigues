@@ -30,8 +30,8 @@ documento é um mapa de leitura, não um substituto do schema.
 | Estoque | `Product`, `ProductCategory`, `StockMovement` | 🔜 Fase 5 |
 | Compras | `Supplier`, `PurchaseOrder`, `PurchaseOrderItem` | 🔜 Fase 5 |
 | Financeiro | `Expense`, `ExpenseCategory`, `CashRegister`, `CashMovement` | ✅ Implementado (Fase 4) |
-| Comissões | `CommissionRule`, `Commission`, `CommissionPayment` | 🔜 Fase 6 |
-| Fidelidade/Pacotes | `LoyaltyAccount`, `LoyaltyTransaction`, `Package`, `PackageItem`, `CustomerPackageBalance`, `Coupon`, `Promotion` | 🔜 Fase 6 |
+| Comissões | `CommissionRule`, `Commission`, `CommissionPayment` | ✅ Implementado (Fase 6) |
+| Fidelidade/Pacotes | `LoyaltyAccount`, `LoyaltyTransaction`, `Package`, `PackageItem`, `CustomerPackageBalance`, `Coupon`, `Promotion` | ✅ Implementado (Fase 6) |
 | Avaliações | `Review` | 🔜 Fase 7 |
 | Notificações | `Notification`, `NotificationLog` | 🔜 Fase 7 |
 | Anexos | `Attachment` | 🔜 conforme necessidade (comprovantes de despesa, etc.) |
@@ -59,6 +59,21 @@ backend/frontend** que leem e escrevem nessas tabelas com regras de negócio rea
   foi fechado (é de um dia anterior, por exemplo), o cancelamento marca a venda/pagamentos como
   cancelados mas não tenta reabrir ou alterar um caixa já conferido — isso seria inseguro. A
   diferença apareceria manualmente na conferência do dia em que o cancelamento foi feito.
+- **Campos adicionados na Fase 6** (migration `commissions_loyalty_packages_coupons`):
+  `BusinessSettings.loyaltyEnabled/loyaltyEarnRate/loyaltyRedeemRate` (taxas do programa de
+  fidelidade, editáveis em Configurações) e `Sale.couponId/pointsEarned/pointsRedeemed` (cupom
+  aplicado e pontos de fidelidade movimentados naquela venda, para auditoria e para o estorno no
+  cancelamento).
+- **Resolução de `CommissionRule`**: da mais para a menos específica — regra barbeiro+item → regra
+  só do barbeiro → regra só do item → regra global (todos os campos nulos) — com fallback para
+  `Service.commissionPercent` e depois `Barber.commissionDefaultPercent` quando nenhuma `CommissionRule`
+  explícita existir. A comissão é sempre gerada ligada a um `SaleItem` (nunca a um `AttendanceItem`,
+  que existe no schema para o caso — não usado — de uma comissão nascer antes de haver venda).
+- **Cupom**: a redenção (`Coupon.redemptionsCount`) só é incrementada dentro da transação da venda,
+  com `updateMany` condicionado a `redemptionsCount < maxRedemptions` — impossível estourar o limite
+  mesmo sob vendas concorrentes, sem precisar de uma constraint de banco dedicada.
+- **Promoção não se aplica automaticamente a uma venda** — é uma campanha informativa; o desconto
+  automático dentro da venda é exclusividade do cupom.
 - **Não sobreposição de agendamentos garantida pelo banco, não pela aplicação**: a migration
   `appointment_no_overlap_constraint` adiciona uma `EXCLUDE USING gist` (extensão `btree_gist`) que
   impede fisicamente dois agendamentos "ativos" (não `CANCELLED`/`NO_SHOW`) do mesmo barbeiro com

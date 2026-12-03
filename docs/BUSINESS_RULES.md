@@ -99,9 +99,9 @@ cancelar o de outro cliente.
 19a. Pagar uma despesa só debita do caixa quando explicitamente marcado
      (`affectsCashRegister=true`, com forma de pagamento) — despesas pagas por fora (transferência,
      boleto) são marcadas como pagas sem mexer no caixa físico.
-19b. O resumo financeiro (`GET /financial/summary`) usa consultas reais ao banco (somas de `Sale` e
-     `Expense` no período) — nenhum número fictício; o próprio retorno avisa que comissões ainda
-     não são deduzidas (isso é a Fase 6).
+19b. O resumo financeiro (`GET /financial/summary`) usa consultas reais ao banco (somas de `Sale`,
+     `Expense` e `Commission` no período) — nenhum número fictício; o resultado operacional já
+     deduz as comissões acumuladas (ver regra 22d).
 
 ## Estoque e compras (Fase 5 — a implementar)
 
@@ -110,11 +110,50 @@ cancelar o de outro cliente.
 21. Um pedido de compra (`PurchaseOrder`) só atualiza o estoque após confirmação de recebimento
     (`status = RECEIVED`), nunca na criação do pedido.
 
-## Comissões (Fase 6 — a implementar)
+## Comissões (Fase 6) ✅
 
-22. Comissão é calculada sobre o valor efetivo da transação (já com desconto aplicado), usando a
-    regra vigente na data da venda/atendimento — nunca recalculada retroativamente sem um processo
-    de ajuste auditável.
+22. Comissão é calculada sobre o valor efetivo da transação (já com desconto aplicado, rateado
+    proporcionalmente entre os itens), usando a regra vigente na data da venda — nunca recalculada
+    retroativamente sem um processo de ajuste auditável. A regra aplicável é resolvida da mais para
+    a menos específica (barbeiro+item → barbeiro → item → global), com fallback para
+    `Service.commissionPercent` e depois `Barber.commissionDefaultPercent`.
+22a. Comissão é gerada automaticamente, dentro da mesma transação da venda, só para itens com
+     barbeiro associado — nunca lançada manualmente solta.
+22b. Cancelar a venda cancela (nunca apaga) as comissões ainda `PENDING` geradas por ela; uma
+     comissão já `PAID` não é mexida pelo cancelamento (correção posterior exigiria um ajuste manual
+     auditável).
+22c. Pagar comissões é feito em lote por barbeiro e período (`POST /commissions/pay`): todas as
+     comissões `PENDING` daquele barbeiro no período viram `PAID` e ficam ligadas a um único
+     `CommissionPayment` — nunca uma edição silenciosa de valor. A leitura das pendentes e a
+     marcação como pagas acontecem na mesma transação (revalidando `status = 'PENDING'`), então
+     duas chamadas simultâneas para o mesmo barbeiro/período nunca pagam a mesma comissão duas
+     vezes — a segunda é rejeitada.
+22d. O resumo financeiro (`GET /financial/summary`) deduz as comissões **pagas** (`commissionsPaid`,
+     regime de caixa, igual às despesas) do resultado operacional do período — não é mais um número
+     ausente. `commissionsAccrued` (regime de competência, inclui pendentes) é exposto à parte, como
+     passivo a pagar, sem entrar no resultado operacional (misturar os dois regimes distorceria o
+     número).
+
+## Fidelidade, pacotes, cupons e promoções (Fase 6) ✅
+
+22e. Pontos de fidelidade são ganhos automaticamente ao concluir uma venda com cliente associado
+     (`BusinessSettings.loyaltyEarnRate` pontos por R$1 efetivamente pago) e podem ser resgatados na
+     própria venda (`redeemPoints`) como desconto adicional. O débito é condicional no próprio
+     `UPDATE` (`pointsBalance >= pontos`), não um "ler, checar, escrever" em passos separados — duas
+     vendas resgatando pontos do mesmo cliente ao mesmo tempo nunca conseguem, juntas, deixar o
+     saldo negativo.
+22f. Cancelar uma venda estorna os pontos ganhos e devolve os pontos resgatados com um lançamento
+     `ADJUST` auditável (nunca apaga o histórico `EARN`/`REDEEM` original).
+22g. Vender um pacote gera uma venda normal (com pagamento, igual a qualquer outra) e credita
+     `CustomerPackageBalance.usesRemaining` com a soma das quantidades inclusas; "usar" um pacote
+     (`PATCH /package-balances/:id/consume`) exige saldo positivo e dentro da validade — o
+     decremento também é condicional no `UPDATE` (`usesRemaining > 0`), pelo mesmo motivo da regra
+     22e.
+22h. A redenção de um cupom (`Coupon.redemptionsCount`) só é incrementada dentro da transação da
+     venda, de forma atômica (impossível estourar `maxRedemptions` mesmo sob vendas concorrentes);
+     cancelar a venda libera a redenção de volta.
+22i. Promoção é uma campanha informativa (nome, desconto, período) — diferente do cupom, não é
+     aplicada automaticamente ao total de uma venda.
 
 ## Regras transversais (todas as fases)
 

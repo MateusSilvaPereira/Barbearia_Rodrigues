@@ -11,6 +11,8 @@ export const finalizeAttendanceSaleSchema = z.object({
   discount: z.coerce.number().min(0).default(0),
   tip: z.coerce.number().min(0).default(0),
   payments: z.array(paymentInputSchema).min(1),
+  couponCode: z.string().min(3).max(30).optional(),
+  redeemPoints: z.coerce.number().int().min(0).default(0),
 });
 export type FinalizeAttendanceSaleInput = z.infer<typeof finalizeAttendanceSaleSchema>;
 
@@ -32,6 +34,8 @@ export const createDirectSaleSchema = z.object({
   discount: z.coerce.number().min(0).default(0),
   tip: z.coerce.number().min(0).default(0),
   payments: z.array(paymentInputSchema).min(1),
+  couponCode: z.string().min(3).max(30).optional(),
+  redeemPoints: z.coerce.number().int().min(0).default(0),
 });
 export type CreateDirectSaleInput = z.infer<typeof createDirectSaleSchema>;
 

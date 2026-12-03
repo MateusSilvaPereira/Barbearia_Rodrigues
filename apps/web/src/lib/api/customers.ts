@@ -26,6 +26,13 @@ export interface CustomerDetail extends CustomerStats {
     barber: { name: string };
     items: { service: { name: string } }[];
   }[];
+  loyaltyAccount: { id: string; pointsBalance: number } | null;
+  packageBalances: {
+    id: string;
+    usesRemaining: number;
+    expiresAt: string | null;
+    package: { name: string };
+  }[];
 }
 
 export type Segment = "inactive" | "birthday" | "frequent";

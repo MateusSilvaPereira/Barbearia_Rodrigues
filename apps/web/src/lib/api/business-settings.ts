@@ -16,6 +16,9 @@ export interface BusinessSettings {
   maxBookingHorizonDays: number;
   cancellationPolicyText: string | null;
   defaultBufferMinutes: number;
+  loyaltyEnabled: boolean;
+  loyaltyEarnRate: number;
+  loyaltyRedeemRate: number;
   createdAt: string;
   updatedAt: string;
 }

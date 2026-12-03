@@ -9,10 +9,11 @@ export interface FinancialSummary {
   tips: string;
   expensesPaid: string;
   expensesPending: string;
+  commissionsAccrued: string;
+  commissionsPaid: string;
   operationalResult: string;
   revenueByPaymentMethod: { name: string; total: string }[];
   revenueByDay: { date: string; total: string }[];
-  note: string;
 }
 
 export function getFinancialSummary(from: string, to: string) {

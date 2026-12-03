@@ -82,7 +82,7 @@ export class CustomersService {
     });
     if (!customer || customer.deletedAt) throw new NotFoundException('Cliente não encontrado');
 
-    const [withStats, appointments] = await Promise.all([
+    const [withStats, appointments, loyaltyAccount, packageBalances] = await Promise.all([
       this.withStats(customer),
       this.prisma.appointment.findMany({
         where: { customerId: id },
@@ -90,9 +90,15 @@ export class CustomersService {
         take: 30,
         include: { barber: { select: { name: true } }, items: { include: { service: { select: { name: true } } } } },
       }),
+      this.prisma.loyaltyAccount.findUnique({ where: { customerId: id } }),
+      this.prisma.customerPackageBalance.findMany({
+        where: { customerId: id },
+        include: { package: { select: { name: true } } },
+        orderBy: { purchasedAt: 'desc' },
+      }),
     ]);
 
-    return { ...withStats, appointments };
+    return { ...withStats, appointments, loyaltyAccount, packageBalances };
   }
 
   /** Perfil enxuto para o próprio cliente consultar — nunca inclui `notes` (observações internas). */

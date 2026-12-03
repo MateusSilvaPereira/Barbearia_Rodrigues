@@ -15,6 +15,9 @@ export const updateBusinessSettingsSchema = z
     maxBookingHorizonDays: z.coerce.number().int().min(1),
     cancellationPolicyText: z.string().max(2000).nullable(),
     defaultBufferMinutes: z.coerce.number().int().min(0),
+    loyaltyEnabled: z.boolean(),
+    loyaltyEarnRate: z.coerce.number().int().min(0),
+    loyaltyRedeemRate: z.coerce.number().int().min(1),
   })
   .partial();
 

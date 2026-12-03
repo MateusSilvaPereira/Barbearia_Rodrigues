@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CashService } from '../cash/cash.service.js';
+import { CommissionsService } from '../commissions/commissions.service.js';
+import { LoyaltyService } from '../loyalty/loyalty.service.js';
+import { CouponsService } from '../coupons/coupons.service.js';
 import type {
   CancelSaleInput,
   CreateDirectSaleInput,
@@ -35,7 +38,40 @@ export class SalesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cash: CashService,
+    private readonly commissions: CommissionsService,
+    private readonly loyalty: LoyaltyService,
+    private readonly coupons: CouponsService,
   ) {}
+
+  /**
+   * Resolve cupom (pré-visualização, sem consumir redenção) e resgate de pontos de fidelidade
+   * para compor o desconto total antes de validar os pagamentos. A aplicação definitiva (que
+   * incrementa `Coupon.redemptionsCount` e debita `LoyaltyAccount.pointsBalance` de forma atômica)
+   * acontece dentro da transação da venda — se algo mudar nesse meio-tempo (ex.: cupom esgotado por
+   * outra venda concorrente), a transação inteira é abortada e a venda não é criada.
+   */
+  private async previewDiscounts(params: {
+    customerId?: string;
+    subtotal: Prisma.Decimal;
+    couponCode?: string;
+    redeemPoints: number;
+  }) {
+    let couponDiscount = new Prisma.Decimal(0);
+    if (params.couponCode) {
+      const preview = await this.coupons.preview(params.couponCode, params.subtotal.toNumber());
+      couponDiscount = preview.discountAmount;
+    }
+
+    const loyaltySettings = await this.loyalty.getSettings();
+    let pointsDiscount = new Prisma.Decimal(0);
+    if (params.redeemPoints > 0) {
+      if (!loyaltySettings.enabled) throw new BadRequestException('O programa de fidelidade está desativado');
+      await this.loyalty.assertRedeemable(params.customerId, params.redeemPoints);
+      pointsDiscount = this.loyalty.discountForPoints(params.redeemPoints, loyaltySettings.redeemRate);
+    }
+
+    return { couponDiscount, pointsDiscount, loyaltySettings };
+  }
 
   async list(params: { from?: Date; to?: Date }) {
     return this.prisma.sale.findMany({
@@ -106,7 +142,17 @@ export class SalesService {
 
     const activeItems = attendance.items.filter((i) => !i.cancelledAt);
     const subtotal = activeItems.reduce((sum, i) => sum.plus(i.totalPrice), new Prisma.Decimal(0));
-    const discount = new Prisma.Decimal(input.discount);
+    const manualDiscount = new Prisma.Decimal(input.discount);
+    const redeemPoints = input.redeemPoints ?? 0;
+
+    const { couponDiscount, pointsDiscount, loyaltySettings } = await this.previewDiscounts({
+      customerId: attendance.customerId,
+      subtotal,
+      couponCode: input.couponCode,
+      redeemPoints,
+    });
+
+    const discount = manualDiscount.plus(couponDiscount).plus(pointsDiscount);
     if (discount.greaterThan(subtotal)) {
       throw new BadRequestException('O desconto não pode ser maior que o subtotal');
     }
@@ -116,22 +162,32 @@ export class SalesService {
 
     const register = await this.cash.requireOpen();
     const productItems = activeItems.filter((i) => i.type === 'PRODUCT' && i.productId);
+    const pointsEarned = loyaltySettings.enabled ? this.loyalty.pointsForAmount(total, loyaltySettings.earnRate) : 0;
 
     try {
       const sale = await this.prisma.$transaction(async (tx) => {
         await this.deductStockForSale(tx, productItems, userId);
 
-        return tx.sale.create({
+        let couponId: string | null = null;
+        if (input.couponCode) {
+          const applied = await this.coupons.resolveAndApply(tx, input.couponCode, subtotal, new Date());
+          couponId = applied.couponId;
+        }
+
+        const created = await tx.sale.create({
           data: {
             attendanceRecordId: attendance.id,
             customerId: attendance.customerId,
             barberId: attendance.barberId,
             cashRegisterId: register.id,
             soldByUserId: userId,
+            couponId,
             subtotal,
             discount,
             tip,
             total,
+            pointsEarned,
+            pointsRedeemed: redeemPoints,
             status: 'COMPLETED',
             items: {
               create: activeItems.map((i) => ({
@@ -156,6 +212,21 @@ export class SalesService {
           },
           include: SALE_INCLUDE,
         });
+
+        if (redeemPoints > 0) {
+          await this.loyalty.redeemForSale(tx, attendance.customerId, redeemPoints, created.id);
+        }
+        if (pointsEarned > 0) {
+          await this.loyalty.earnForSale(tx, attendance.customerId, pointsEarned, created.id);
+        }
+        await this.commissions.generateForSale(tx, {
+          saleDate: created.createdAt,
+          subtotal,
+          total,
+          items: created.items,
+        });
+
+        return created;
       });
 
       await Promise.all(
@@ -229,7 +300,17 @@ export class SalesService {
       };
     });
 
-    const discount = new Prisma.Decimal(input.discount);
+    const manualDiscount = new Prisma.Decimal(input.discount);
+    const redeemPoints = input.redeemPoints ?? 0;
+
+    const { couponDiscount, pointsDiscount, loyaltySettings } = await this.previewDiscounts({
+      customerId: input.customerId,
+      subtotal,
+      couponCode: input.couponCode,
+      redeemPoints,
+    });
+
+    const discount = manualDiscount.plus(couponDiscount).plus(pointsDiscount);
     if (discount.greaterThan(subtotal)) {
       throw new BadRequestException('O desconto não pode ser maior que o subtotal');
     }
@@ -240,20 +321,31 @@ export class SalesService {
     const register = await this.cash.requireOpen();
     const primaryBarberId = input.items.find((i) => i.barberId)?.barberId;
     const productItems = itemsData.filter((i) => i.type === 'PRODUCT');
+    const pointsEarned =
+      loyaltySettings.enabled && input.customerId ? this.loyalty.pointsForAmount(total, loyaltySettings.earnRate) : 0;
 
     const sale = await this.prisma.$transaction(async (tx) => {
       await this.deductStockForSale(tx, productItems, userId);
 
-      return tx.sale.create({
+      let couponId: string | null = null;
+      if (input.couponCode) {
+        const applied = await this.coupons.resolveAndApply(tx, input.couponCode, subtotal, new Date());
+        couponId = applied.couponId;
+      }
+
+      const created = await tx.sale.create({
         data: {
           customerId: input.customerId,
           barberId: primaryBarberId,
           cashRegisterId: register.id,
           soldByUserId: userId,
+          couponId,
           subtotal,
           discount,
           tip,
           total,
+          pointsEarned,
+          pointsRedeemed: redeemPoints,
           status: 'COMPLETED',
           items: { create: itemsData },
           payments: {
@@ -267,6 +359,23 @@ export class SalesService {
         },
         include: SALE_INCLUDE,
       });
+
+      if (input.customerId) {
+        if (redeemPoints > 0) {
+          await this.loyalty.redeemForSale(tx, input.customerId, redeemPoints, created.id);
+        }
+        if (pointsEarned > 0) {
+          await this.loyalty.earnForSale(tx, input.customerId, pointsEarned, created.id);
+        }
+      }
+      await this.commissions.generateForSale(tx, {
+        saleDate: created.createdAt,
+        subtotal,
+        total,
+        items: created.items,
+      });
+
+      return created;
     });
 
     await Promise.all(
@@ -309,6 +418,21 @@ export class SalesService {
           },
         });
       }
+
+      await this.commissions.cancelForSaleItems(
+        tx,
+        sale.items.map((i) => i.id),
+      );
+      if (sale.customerId) {
+        await this.loyalty.reverseForCancelledSale(
+          tx,
+          sale.customerId,
+          sale.pointsEarned,
+          sale.pointsRedeemed,
+          sale.id,
+        );
+      }
+      await this.coupons.releaseForCancelledSale(tx, sale.couponId);
     });
 
     const register = sale.cashRegisterId

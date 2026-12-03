@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,6 +18,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePaymentMethods } from "@/hooks/use-payment-methods";
 import { useFinalizeAttendanceSale } from "@/hooks/use-sales";
 import { useAttendanceDetail } from "@/hooks/use-attendance";
+import { useLoyaltyAccount } from "@/hooks/use-loyalty";
+import { useBusinessSettings } from "@/hooks/use-business-settings";
+import { useCouponPreview } from "@/hooks/use-coupon-preview";
 import { ApiError } from "@/lib/api-client";
 
 function money(value: number) {
@@ -41,13 +44,19 @@ export function CheckoutDialog({
   const { data: attendance } = useAttendanceDetail(attendanceId ?? undefined);
   const { data: paymentMethods } = usePaymentMethods();
   const finalize = useFinalizeAttendanceSale();
+  const { data: loyaltyAccount } = useLoyaltyAccount(attendance?.customer.id);
+  const { data: businessSettings } = useBusinessSettings();
+  const redeemRate = businessSettings?.loyaltyRedeemRate ?? 100;
 
   const [discount, setDiscount] = useState("0");
   const [tip, setTip] = useState("0");
   const [rows, setRows] = useState<PaymentRow[]>([{ paymentMethodId: "", amount: "" }]);
+  const [redeemPoints, setRedeemPoints] = useState("0");
 
   const subtotal = attendance ? Number(attendance.totalAmount) : 0;
-  const total = Math.max(subtotal - Number(discount || 0), 0);
+  const coupon = useCouponPreview(subtotal);
+  const pointsDiscount = redeemRate > 0 ? (Number(redeemPoints) || 0) / redeemRate : 0;
+  const total = Math.max(subtotal - Number(discount || 0) - coupon.discountAmount - pointsDiscount, 0);
   const dueTotal = total + Number(tip || 0);
   const paidTotal = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const remaining = Number((dueTotal - paidTotal).toFixed(2));
@@ -57,7 +66,12 @@ export function CheckoutDialog({
       setDiscount("0");
       setTip("0");
       setRows([{ paymentMethodId: "", amount: "" }]);
+      setRedeemPoints("0");
+      coupon.reset();
     }
+    // `coupon` muda de identidade a cada render (não é memoizado) — incluí-lo nas dependências
+    // disparia este efeito em loop; o reset só deve acontecer quando a comanda selecionada muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attendanceId]);
 
   function updateRow(index: number, patch: Partial<PaymentRow>) {
@@ -91,6 +105,8 @@ export function CheckoutDialog({
           discount: Number(discount) || 0,
           tip: Number(tip) || 0,
           payments: rows.map((r) => ({ paymentMethodId: r.paymentMethodId, amount: Number(r.amount) })),
+          couponCode: coupon.applied?.code,
+          redeemPoints: Number(redeemPoints) || 0,
         },
       });
       toast.success("Venda concluída");
@@ -137,6 +153,39 @@ export function CheckoutDialog({
                 <Input type="number" min={0} step="0.01" value={tip} onChange={(e) => setTip(e.target.value)} />
               </div>
             </div>
+
+            <div>
+              <Label className="mb-1.5 block">Cupom (opcional)</Label>
+              <div className="flex gap-2">
+                <Input
+                  value={coupon.code}
+                  onChange={(e) => coupon.setCode(e.target.value)}
+                  placeholder="Código do cupom"
+                />
+                <Button type="button" variant="outline" onClick={coupon.apply} disabled={!coupon.code}>
+                  Aplicar
+                </Button>
+              </div>
+              {coupon.applied && (
+                <p className="mt-1 text-xs text-success">Desconto de {money(coupon.applied.discountAmount)} aplicado</p>
+              )}
+              {coupon.error && <p className="mt-1 text-xs text-destructive">{coupon.error}</p>}
+            </div>
+
+            {!!loyaltyAccount && loyaltyAccount.pointsBalance > 0 && (
+              <div>
+                <Label className="mb-1.5 block">
+                  Resgatar pontos de fidelidade (saldo: {loyaltyAccount.pointsBalance} pts)
+                </Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={loyaltyAccount.pointsBalance}
+                  value={redeemPoints}
+                  onChange={(e) => setRedeemPoints(e.target.value)}
+                />
+              </div>
+            )}
 
             <div className="flex justify-between text-sm font-semibold">
               <span>Total a pagar</span>
