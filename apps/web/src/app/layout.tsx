@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
+import { RegisterServiceWorker } from "@/components/register-service-worker";
+import { InstallPrompt } from "@/components/install-prompt";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,7 +28,7 @@ export const metadata: Metadata = {
   },
   description:
     "Agende seu horário, conheça nossos barbeiros e serviços. Barbearia Rodrigues — cortes masculinos, barba e cuidados pessoais.",
-  // manifest, ícones e metadados de instalação (PWA) entram na Fase 8 do roadmap.
+  // `app/manifest.ts` já injeta <link rel="manifest"> automaticamente (convenção do Next.js).
 };
 
 export const viewport: Viewport = {
@@ -47,6 +49,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>{children}</Providers>
+        <RegisterServiceWorker />
+        <InstallPrompt />
       </body>
     </html>
   );

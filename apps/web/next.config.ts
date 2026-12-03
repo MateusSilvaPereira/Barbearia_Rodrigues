@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async headers() {
+    return [
+      {
+        // Nunca cacheado pelo navegador: o service worker precisa ser revalidado a cada visita
+        // para que uma atualização dele (e, por tabela, do app) chegue aos clientes já instalados.
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
