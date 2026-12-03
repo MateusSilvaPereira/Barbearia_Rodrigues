@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+dist
+**/dist
+.next
+**/.next
+apps/api/src/generated
+.git
+docs
+reports
+*.log
+.env
+.env.local

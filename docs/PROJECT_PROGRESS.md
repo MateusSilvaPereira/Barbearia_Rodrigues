@@ -285,6 +285,42 @@ frontend seguem passando sem erros.
 - Comissão de venda de pacote não é gerada (não há um "barbeiro responsável" nem uma `CommissionRule`
   por pacote no modelo atual) — só serviços e produtos geram comissão.
 
+## PWA (núcleo) — adiantado da Fase 8, a pedido ✅ concluído
+
+O roadmap original colocava PWA inteiro na Fase 8, mas o núcleo foi implementado agora (fora de
+ordem, a pedido explícito) porque o requisito "o app deve ser sempre 100% mobile first" trouxe à
+tona que o ícone da tela inicial do Android dependia disso. Escopo do que entrou:
+
+- [x] `app/manifest.ts`: nome e descrição vêm de `BusinessSettings` em tempo real (busca a API a
+      cada acesso, igual à home) — nunca hardcoded, respeitando o princípio de identidade 100%
+      editável do projeto. Ícones em `public/icons/` (192, 512 e 512 maskable) gerados a partir da
+      logo existente (`public/logo.jpg`, 150×150) com `sharp`.
+- [x] Service worker (`public/sw.js`), registrado só em produção (`RegisterServiceWorker`):
+      *network-first* com fallback para cache e depois para `/offline` nas navegações do site
+      público; *stale-while-revalidate* para arquivos estáticos. Propositalmente **nunca**
+      intercepta `/admin/*` nem chamadas à API (origem diferente) — o painel é transacional
+      (agenda, caixa, estoque) e servir uma resposta em cache por engano ali seria pior do que
+      simplesmente falhar (mesmo motivo que já desliga Cache Components em `next.config.ts`).
+- [x] `InstallPrompt`: convite discreto (aparece 15s depois de navegando, nunca no painel
+      administrativo, nunca se já instalado ou já dispensado antes — guardado em
+      `localStorage`), com botão nativo (`beforeinstallprompt`) no Android/Chrome e instrução de
+      "toque em Compartilhar → Adicionar à Tela de Início" no iOS (Safari não suporta o evento).
+- [x] Validado: `npm run build -w web` e lint sem erros novos; testado com `next start` (build de
+      produção real, não o dev server) — `<link rel="manifest">` presente no HTML, `/manifest.webmanifest`,
+      `/sw.js` (com os headers corretos de `Cache-Control`) e `/offline` respondendo 200.
+
+### Limitações desta parte adiantada
+
+- Os ícones vêm de um upscale de uma logo de 150×150 — ficam legíveis mas não tão nítidos quanto
+  um ícone de app nativo em 512×512 de verdade; uma logo em alta resolução (idealmente SVG ou PNG
+  512×512+) melhoraria o resultado sem precisar redo de mais nada.
+- Não há push notifications (fica para a Fase 7/8, junto de WhatsApp/e-mail) nem um app shell
+  totalmente pré-cacheado — a estratégia de cache é propositalmente simples (ver acima) em vez de
+  usar uma biblioteca como Serwist, para não arriscar interferir no Turbopack sem como testar
+  visualmente num navegador real nesta sessão.
+- Não validado visualmente num celular de verdade (instalar, ver o ícone na tela inicial, testar
+  offline de fato) — só por build/HTTP, pela mesma razão das fases anteriores.
+
 ## Fase 7 — Relatórios e notificações 🔜 não iniciada
 
 Indicadores, gráficos, exportações, WhatsApp, e-mail, push.

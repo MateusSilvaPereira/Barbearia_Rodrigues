@@ -102,6 +102,43 @@ model Session {
   @@index([userId])
 }
 
+// ──────────────────────────────────────────────────────────────────────────
+// Refresh tokens (store persistida para @nestjs/authentication — produção)
+// ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Um `RefreshTokenRecord` por linha; `id` é o SHA-256 do token, nunca o token em si. `userId` é
+ * indexado mas **sem** FK rígida de propósito: a suíte de conformidade oficial do
+ * `@nestjs/authentication` gera ids de usuário sintéticos por caso de teste (não ligados a um
+ * `User` real), e usuário neste projeto é soft-deletado (`deletedAt`), então uma cascata de
+ * exclusão física quase nunca dispararia de qualquer forma.
+ */
+model RefreshToken {
+  id              String    @id
+  familyId        String
+  userId          String
+  createdAt       DateTime
+  expiresAt       DateTime
+  familyExpiresAt DateTime
+  usedAt          DateTime?
+  claims          Json?
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([familyExpiresAt])
+}
+
+/**
+ * Famílias de refresh token revogadas (reuso detectado = possível roubo, ou "sair de todos os
+ * dispositivos"). Uma tabela separada, não uma flag em `RefreshToken`, porque a revogação precisa
+ * valer também para um token da mesma família salvo *depois* da revogação (ver o contrato de
+ * `RefreshTokenStore` do `@nestjs/authentication`).
+ */
+model RevokedRefreshTokenFamily {
+  familyId  String   @id
+  revokedAt DateTime @default(now())
+}
+
 model AuditLog {
   id         String   @id @default(uuid())
   userId     String?

@@ -19,14 +19,24 @@
 - **Segredos via variável de ambiente**: `.env` nunca commitado (`.gitignore`); `.env.example` sem
   valores reais.
 
+## Implementado (preparação para deploy)
+
+- **Refresh tokens persistidos no Postgres**: `PrismaRefreshTokenStore`
+  (`apps/api/src/auth/prisma-refresh-token-store.ts`) implementa `RefreshTokenStore` do
+  `@nestjs/authentication` sobre as tabelas `RefreshToken`/`RevokedRefreshTokenFamily`, registrado
+  via `AuthenticationStorage.registerSource()` no `AuthModule`. `markRefreshTokenUsed` é um único
+  `UPDATE` condicionado (`WHERE id = ? AND usedAt IS NULL`), nunca um "ler, checar, escrever" —
+  detecta reuso (possível roubo) mesmo sob chamadas concorrentes reais. Validado pela suíte de
+  conformidade oficial do pacote (`prisma-refresh-token-store.spec.ts`, com `concurrent: true`) e
+  ponta a ponta via `curl` contra a API real: login → refresh rotaciona → reusar o token antigo é
+  recusado (`401 reused`) → o token filho também é invalidado (família inteira revogada).
+  `NODE_ENV=production` agora inicia normalmente (antes recusava, em memória).
+- Sessões por cookie (`SessionStore`) continuam em memória — este app não usa `sessionCookie`
+  (só token bearer), então esse contrato não é exigido pela validação de produção; nada a fazer
+  aqui a menos que o projeto passe a usar login por cookie de sessão no futuro.
+
 ## Pendente antes de produção
 
-- **Persistir sessões/refresh tokens**: hoje vivem em memória no processo da API
-  (`AuthenticationStorage` padrão) — um restart derruba todas as sessões, e múltiplas instâncias da
-  API não compartilhariam o estado. Implementar um *store* no Postgres/Redis
-  (`AuthenticationStorage.registerSource`) antes de rodar mais de uma instância ou em produção.
-  Com `NODE_ENV=production`, o pacote **recusa iniciar** em modo memória — isso é esperado e serve
-  de lembrete.
 - **HTTPS obrigatório**: configurar no proxy/load balancer do ambiente de produção (Nginx, Caddy,
   ou o balanceador do provedor de hospedagem).
 - **MFA para administradores** (`@nestjs/authentication` já suporta TOTP) — não implementado nesta

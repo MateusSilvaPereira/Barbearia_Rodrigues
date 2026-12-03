@@ -1,0 +1,23 @@
+# Blueprint do Render para a API (NestJS). Ver docs/DEPLOYMENT.md para o passo a passo completo.
+# O site (Next.js) é hospedado à parte, na Vercel — não faz parte deste blueprint.
+services:
+  - type: web
+    name: barbearia-rodrigues-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3333"
+      - key: JWT_ACCESS_TTL
+        value: 15m
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # cole a connection string da Neon no painel do Render
+      - key: CORS_ORIGIN
+        sync: false # a URL pública do site na Vercel, ex.: https://barbearia-rodrigues.vercel.app
