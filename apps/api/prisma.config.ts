@@ -10,5 +10,10 @@ export default defineConfig({
   },
   datasource: {
     url: process.env["DATABASE_URL"],
+    // Conexão direta (sem pooler) para migrations — a Neon recomenda isso porque o pooler em
+    // modo transação (usado por `DATABASE_URL`) pode se comportar mal com os múltiplos
+    // statements/advisory locks que `migrate deploy` usa. Opcional: só existe quando o Postgres é
+    // da Neon (dev local com Docker não define essa variável, e o Prisma cai de volta para `url`).
+    directUrl: process.env["DATABASE_URL_UNPOOLED"],
   },
 });

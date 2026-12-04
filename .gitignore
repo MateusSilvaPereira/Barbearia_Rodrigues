@@ -8,3 +8,4 @@ build/
 .env.local
 !.env.example
 apps/api/src/generated/
+.neon

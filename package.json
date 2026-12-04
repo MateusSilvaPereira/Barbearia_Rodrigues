@@ -18,5 +18,9 @@
     "prisma:migrate": "npm run prisma:migrate -w api",
     "prisma:studio": "npm run prisma:studio -w api",
     "prisma:seed": "npm run prisma:seed -w api"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20"
   }
 }
