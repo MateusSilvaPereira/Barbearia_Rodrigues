@@ -18,6 +18,8 @@ services:
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: DATABASE_URL
-        sync: false # cole a connection string da Neon no painel do Render
+        sync: false # connection string "pooled" da Neon (com "-pooler" no host)
+      - key: DATABASE_URL_UNPOOLED
+        sync: false # connection string direta da Neon (sem "-pooler"), usada só nas migrations
       - key: CORS_ORIGIN
         sync: false # a URL pública do site na Vercel, ex.: https://barbearia-rodrigues.vercel.app
