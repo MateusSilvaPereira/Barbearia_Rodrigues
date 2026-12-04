@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -64,72 +65,81 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm space-y-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Image
-            src="/logo.jpg"
-            alt="Barbearia Rodrigues"
-            width={96}
-            height={96}
-            className="rounded-full border border-gold/30"
-            priority
-          />
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-foreground">
-              Barbearia Rodrigues
-            </h1>
-            <p className="text-sm text-muted-foreground">Painel administrativo</p>
-          </div>
-        </div>
+    <div className="flex min-h-svh flex-col bg-background px-4 py-10">
+      <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit gap-1.5 text-muted-foreground">
+        <Link href="/">
+          <ArrowLeft className="size-4" />
+          Voltar ao início
+        </Link>
+      </Button>
 
-        <Card className="border-border/80">
-          <CardHeader className="space-y-1">
-            <CardTitle className="text-base">Entrar</CardTitle>
-            <CardDescription>Acesse com seu e-mail e senha cadastrados.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>E-mail</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="email"
-                          autoComplete="username"
-                          placeholder="voce@barbeariarodrigues.com.br"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Senha</FormLabel>
-                      <FormControl>
-                        <PasswordInput autoComplete="current-password" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button type="submit" className="w-full" disabled={submitting}>
-                  {submitting && <Loader2 className="size-4 animate-spin" />}
-                  Entrar
-                </Button>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <div className="w-full max-w-sm space-y-8">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Image
+              src="/logo.jpg"
+              alt="Barbearia Rodrigues"
+              width={96}
+              height={96}
+              className="rounded-full border border-gold/30"
+              priority
+            />
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-foreground">
+                Barbearia Rodrigues
+              </h1>
+              <p className="text-sm text-muted-foreground">Painel administrativo</p>
+            </div>
+          </div>
+
+          <Card className="border-border/80">
+            <CardHeader className="space-y-1">
+              <CardTitle className="text-base">Entrar</CardTitle>
+              <CardDescription>Acesse com seu e-mail e senha cadastrados.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>E-mail</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="email"
+                            autoComplete="username"
+                            placeholder="voce@barbeariarodrigues.com.br"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="password"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Senha</FormLabel>
+                        <FormControl>
+                          <PasswordInput autoComplete="current-password" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button type="submit" className="w-full" disabled={submitting}>
+                    {submitting && <Loader2 className="size-4 animate-spin" />}
+                    Entrar
+                  </Button>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
